@@ -2,16 +2,16 @@
   "version": 1,
   "exceptions": [
     {
-      "id": "GHSA-2222-2222-2222",
+      "id": "GHSA-ghv9-86vm-4v8m",
       "ecosystem": "npm",
-      "package": "@types/vscode",
-      "version": "1.145.0",
-      "integrity": "sha512-mADZK4SF/j1n0+Qk4bH8NT1qTQGYDAsbhb5hStbzuB3hKP3mRH7xja5yUaIm7ExCh65Ff+C9XGwxcBvSlTCvkQ==",
-      "published_at": "2026-11-04T15:34:38Z",
-      "expires": "2026-11-11T15:34:38Z",
+      "package": "cross-spawn",
+      "version": "7.1.2",
+      "integrity": "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==",
+      "published_at": "2026-11-29T03:57:00Z",
+      "expires": "2026-12-06T03:57:00Z",
       "approved_by": "Kyle Johntz Connor",
-      "approved_at": "2026-11-10T17:33:51Z",
-      "request": "#6"
+      "approved_at": "2026-12-02T20:50:49Z",
+      "request": "#17"
     }
   ]
 }
