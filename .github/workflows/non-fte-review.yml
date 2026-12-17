@@ -1,0 +1,47 @@
+name: non-fte-review
+
+# A pull request with work from a non-FTE needs an approval of its head commit
+# from a reviewer on the data team. The rules are in non_fte_review.py.
+#
+# An org ruleset injects this workflow into the repos it names, as a required
+# workflow. It runs from this repo's main, so a pull request cannot change it.
+# The job name must stay `non-fte-review`.
+#
+# Do NOT add a `paths:` or `branches:` filter here. A required workflow that a
+# filter skips stays "Expected" for ever and blocks the merge.
+#
+# GitHub does not run a required workflow on a review. After the approval, run
+# the failed job again.
+
+on:
+  pull_request: {}
+  merge_group: {}
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: non-fte-review-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  non-fte-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Get the rules
+        if: github.event_name != 'merge_group'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: Semianalysis/supply-chain-guard
+          ref: main
+          path: .supply-chain-guard
+          persist-credentials: false
+      - name: Check for a non-FTE and a review
+        if: github.event_name != 'merge_group'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NON_FTE_LOGINS: ${{ vars.NON_FTE_LOGINS }}
+          NON_FTE_REVIEWER_LOGINS: ${{ vars.NON_FTE_REVIEWER_LOGINS }}
+        run: python3 .supply-chain-guard/non_fte_review.py
