@@ -15,6 +15,8 @@ on:
       - "scan_new_repos_test.py"
       - "promotion_guard.py"
       - "promotion_guard_test.py"
+      - "non_fte_review.py"
+      - "non_fte_review_test.py"
       - "templates/**"
       - ".github/workflows/self-test.yml"
 
@@ -32,4 +34,4 @@ jobs:
       - name: Install test deps
         run: pip install --no-cache-dir "pytest>=8,<9" "packaging>=24,<26"
       - name: Run pytest
-        run: pytest check_test.py scan_new_repos_test.py promotion_guard_test.py -v
+        run: pytest check_test.py scan_new_repos_test.py promotion_guard_test.py non_fte_review_test.py -v

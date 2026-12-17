@@ -162,3 +162,20 @@ A same-repo PR into `main` passes when one of these is true:
 Forks never pass. CI and `cooldown-check` still apply to every PR.
 
 Hardened variant: [`templates/main-promotion-guard-target.yml`](templates/main-promotion-guard-target.yml) uses `pull_request_target`, so the guard runs from the base branch and a PR cannot rewrite it. Repos that already used `pull_request_target` keep that trigger. It never checks out PR code, and its token is read-only.
+
+## non-fte-review (review for work from a non-FTE)
+
+[`.github/workflows/non-fte-review.yml`](.github/workflows/non-fte-review.yml) is a required workflow that an
+org ruleset injects into the repos it names. Its job, `non-fte-review`, runs
+[`non_fte_review.py`](non_fte_review.py) from this repo's `main`.
+
+- The check passes at once when no non-FTE took part in the pull request. A person took part when they opened
+  it, authored or committed one of its commits, or pushed to its head branch.
+- When a non-FTE took part, the check passes only after a reviewer approved the head commit. A reviewer is on
+  the reviewer list, is not a non-FTE, and is not the author of the pull request.
+- The lists are org Actions variables that an org admin sets: `NON_FTE_LOGINS` (the members of the GitHub team
+  `non-fte`) and `NON_FTE_REVIEWER_LOGINS` (the data team). The workflow token cannot read team membership, so
+  keep the variables equal to the teams. If either is empty, the check fails.
+- GitHub does not run a required workflow when a review is submitted. After the approval, run the failed job
+  again.
+- The check does not decide who may press merge.
