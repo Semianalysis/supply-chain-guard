@@ -8,7 +8,11 @@ one place.
 
 A same-repo PR into main passes when ONE of these is true:
 
-1. Promotion: the head branch is `staging`.
+1. Promotion: the head branch is `release/YYYY-MM-DD` (an optional `-suffix`
+   is allowed) and every commit on it is on `staging` (dogma W18 in
+   business-helper docs/dogmas/W_dashboard_working_plane.md). A merge of
+   `main` into the release branch is allowed too. The older route, head
+   branch `staging`, still passes while repos move to release branches.
 2. Dependabot: the author is `dependabot[bot]`. GitHub raises security updates
    against the default branch only.
 3. Security hotfix: the author is a dependabot-autopilot app, OR the PR has the
@@ -36,15 +40,20 @@ import base64
 import fnmatch
 import json
 import os
+import re
 import sys
 import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import date
 from pathlib import Path
 from typing import Any, Callable
 
 HOTFIX_LABEL = "security/hotfix"
+RELEASE_PREFIX = "release/"
+RELEASE_BRANCH = re.compile(r"release/(\d{4}-\d{2}-\d{2})(?:-[A-Za-z0-9._-]+)?")
+MAX_COMPARE_PAGES = 20
 GUARD_PATH = ".github/workflows/main-promotion-guard.yml"
 TEMPLATES = [Path(__file__).resolve().parent / "templates" / n
              for n in ("main-promotion-guard.yml", "main-promotion-guard-target.yml")]
@@ -197,6 +206,52 @@ def canonical_template() -> str:
     return canonical_templates()[0]
 
 
+def commits_ahead(fetch: Fetch, repo: str, base: str, head: str) -> list[dict] | None:
+    """The commits on `head` that are not on `base`. None when GitHub cannot compare."""
+    out: list[dict] = []
+    for page in range(1, MAX_COMPARE_PAGES + 1):
+        data = fetch(f"/repos/{repo}/compare/{base}...{head}?per_page=100&page={page}")
+        if not isinstance(data, dict) or "ahead_by" not in data:
+            return None
+        batch = data.get("commits") or []
+        out.extend(batch)
+        if len(out) >= data["ahead_by"]:
+            return out
+        if not batch:
+            break
+    raise GuardError(f"too many commits to compare between {base} and {head[:12]}")
+
+
+def decide_release(ref: str, sha: str, base: str, repo: str, fetch: Fetch) -> tuple[bool, str]:
+    """W18: a release branch carries one pinned commit of `staging`."""
+    match = RELEASE_BRANCH.fullmatch(ref)
+    try:
+        date.fromisoformat(match.group(1) if match else "")
+    except ValueError:
+        return False, (f"`{ref}` is not a release branch name. Use `release/YYYY-MM-DD`, "
+                       "with an optional suffix such as `release/2027-01-04-2`.")
+
+    extra = commits_ahead(fetch, repo, "staging", sha)
+    if extra is None:
+        return False, f"Cannot compare `{ref}` with `staging`. A release branch is cut from `staging`."
+    if not extra:
+        return True, f"Allowed: pinned promotion {ref} -> main ({sha[:12]} is on staging)."
+
+    # `main` can hold commits that `staging` lacks (a Dependabot fix). Merging
+    # `main` into the release branch adds nothing that is not already shipped.
+    not_on_main = commits_ahead(fetch, repo, base, sha)
+    if not_on_main is None:
+        return False, f"Cannot compare `{ref}` with `{base}`."
+    new = {c["sha"] for c in not_on_main}
+    foreign = [c for c in extra if c["sha"] in new]
+    loose = [c for c in foreign if len(c.get("parents") or []) < 2]
+    if loose or len(foreign) == len(extra):
+        shown = "\n- ".join(c["sha"][:12] for c in (loose or foreign)[:10])
+        return False, (f"`{ref}` has commits that are not on `staging`:\n- {shown}\n"
+                       "Merge the change into `staging`, then cut a new release branch.")
+    return True, f"Allowed: pinned promotion {ref} -> main (a staging commit with main merged in)."
+
+
 def decide(pr: dict, repo: str, fetch: Fetch) -> tuple[bool, str]:
     head = pr.get("head") or {}
     base = pr.get("base") or {}
@@ -207,6 +262,9 @@ def decide(pr: dict, repo: str, fetch: Fetch) -> tuple[bool, str]:
 
     if head.get("ref") == "staging":
         return True, "Allowed: same-repo staging -> main promotion PR."
+
+    if (head.get("ref") or "").startswith(RELEASE_PREFIX):
+        return decide_release(head["ref"], head["sha"], base.get("ref") or "main", repo, fetch)
 
     author = (pr.get("user") or {}).get("login") or ""
     if author == "dependabot[bot]":
@@ -223,7 +281,8 @@ def decide(pr: dict, repo: str, fetch: Fetch) -> tuple[bool, str]:
 
     labels = {(lab or {}).get("name") for lab in pr.get("labels") or []}
     if author not in AUTOPILOT_APPS and HOTFIX_LABEL not in labels:
-        return False, ("PRs into `main` must be promotions from the shared `staging` branch, "
+        return False, ("PRs into `main` must be promotions from a `release/YYYY-MM-DD` branch cut from "
+                       "the shared `staging` branch, "
                        f"or dependency-only security hotfixes with the `{HOTFIX_LABEL}` label.")
 
     if not files:
@@ -275,7 +334,8 @@ def main() -> int:
         return 0
     for line in message.splitlines():
         print(f"::error::{line}")
-    print("Retarget this PR to `staging` (gh pr edit --base staging), or open a promotion PR with head `staging`.")
+    print("Retarget this PR to `staging` (gh pr edit --base staging), or cut a `release/YYYY-MM-DD` branch "
+          "from `staging` and open a promotion PR from it.")
     return 1
 
 
