@@ -167,3 +167,87 @@ def test_hardened_template_variant():
     assert ok and "canonical" in msg
     # The hardened file must never check out the PR: only this repo's rules.
     assert "ref: main" in target and "head.sha" not in target
+
+
+# Pinned promotions (W20)
+
+def commit(sha, parents=1):
+    return {"sha": sha * 40, "parents": [{"sha": "p" * 40}] * parents}
+
+
+def release_pr(ref="release/2027-01-04", repo=REPO):
+    return pr(head={"ref": ref, "sha": "h" * 40, "repo": {"full_name": repo}})
+
+
+def compare(staging=(), main=()):
+    """Canned compare answers: the commits of the head that each base lacks."""
+    answers = {"staging": staging, "main": main}
+
+    def fetch(path):
+        base = path.split("/compare/")[1].split("...")[0]
+        page = int(path.rsplit("page=", 1)[1])
+        commits = answers[base]
+        if commits is None:
+            return None
+        return {"ahead_by": len(commits), "commits": list(commits)[(page - 1) * 100:page * 100]}
+    return fetch
+
+
+@pytest.mark.parametrize("ref", ["release/2027-01-04", "release/2027-01-04-2", "release/2027-01-04-hotfix"])
+def test_release_cut_from_staging_passes(ref):
+    ok, msg = pg.decide(release_pr(ref), REPO, compare())
+    assert ok and "pinned promotion" in msg
+
+
+@pytest.mark.parametrize("ref", ["release/", "release/next", "release/2027-13-40", "release/20270104",
+                                 "release/2027-01-04/x"])
+def test_release_bad_name_fails(ref):
+    ok, msg = pg.decide(release_pr(ref), REPO, compare())
+    assert not ok and "release/YYYY-MM-DD" in msg
+
+
+def test_release_from_fork_fails():
+    ok, msg = pg.decide(release_pr(repo="someone/example"), REPO, compare())
+    assert not ok and "fork" in msg
+
+
+def test_release_without_staging_fails():
+    ok, msg = pg.decide(release_pr(), REPO, compare(staging=None))
+    assert not ok and "Cannot compare" in msg
+
+
+def test_release_with_own_commit_fails():
+    ok, msg = pg.decide(release_pr(), REPO, compare(staging=[commit("h")], main=[commit("s"), commit("h")]))
+    assert not ok and "h" * 12 in msg and "cut a new release branch" in msg
+
+
+def test_release_with_main_merged_in_passes():
+    merge = commit("h", parents=2)
+    ok, msg = pg.decide(release_pr(), REPO, compare(staging=[commit("m"), merge], main=[commit("s"), merge]))
+    assert ok and "main merged in" in msg
+
+
+def test_release_with_main_and_own_commit_fails():
+    merge, own = commit("h", parents=2), commit("x")
+    ok, msg = pg.decide(release_pr(), REPO, compare(staging=[commit("m"), own, merge], main=[own, merge]))
+    assert not ok and "x" * 12 in msg
+
+
+def test_release_merge_without_main_fails():
+    merge = commit("h", parents=2)
+    ok, _ = pg.decide(release_pr(), REPO, compare(staging=[merge], main=[merge]))
+    assert not ok
+
+
+def test_release_reads_every_compare_page():
+    shipped = [{"sha": f"{i:040x}", "parents": [{"sha": "p"}]} for i in range(150)]
+    ok, _ = pg.decide(release_pr(), REPO, compare(staging=[commit("m"), commit("h", 2)],
+                                                  main=shipped + [commit("h", 2)]))
+    assert ok
+
+
+def test_release_compare_too_long_fails():
+    def fetch(path):
+        return {"ahead_by": 10 ** 6, "commits": [commit("a")] * 100}
+    with pytest.raises(pg.GuardError):
+        pg.decide(release_pr(), REPO, fetch)
