@@ -169,7 +169,7 @@ def test_hardened_template_variant():
     assert "ref: main" in target and "head.sha" not in target
 
 
-# Pinned promotions (W20)
+# Pinned promotions (W18)
 
 def commit(sha, parents=1):
     return {"sha": sha * 40, "parents": [{"sha": "p" * 40}] * parents}

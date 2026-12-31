@@ -9,7 +9,7 @@ one place.
 A same-repo PR into main passes when ONE of these is true:
 
 1. Promotion: the head branch is `release/YYYY-MM-DD` (an optional `-suffix`
-   is allowed) and every commit on it is on `staging` (dogma W20 in
+   is allowed) and every commit on it is on `staging` (dogma W18 in
    business-helper docs/dogmas/W_dashboard_working_plane.md). A merge of
    `main` into the release branch is allowed too. The older route, head
    branch `staging`, still passes while repos move to release branches.
@@ -223,7 +223,7 @@ def commits_ahead(fetch: Fetch, repo: str, base: str, head: str) -> list[dict] |
 
 
 def decide_release(ref: str, sha: str, base: str, repo: str, fetch: Fetch) -> tuple[bool, str]:
-    """W20: a release branch carries one pinned commit of `staging`."""
+    """W18: a release branch carries one pinned commit of `staging`."""
     match = RELEASE_BRANCH.fullmatch(ref)
     try:
         date.fromisoformat(match.group(1) if match else "")

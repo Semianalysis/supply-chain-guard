@@ -153,7 +153,7 @@ A same-repo PR into `main` passes when one of these is true:
 
 1. A promotion. The head branch is `release/YYYY-MM-DD` (optional suffix, for example
    `release/2027-01-04-2`) and each of its commits is on `staging`. This pins the release to one
-   commit, so later merges into `staging` do not join it (dogma W20, business-helper
+   commit, so later merges into `staging` do not join it (dogma W18, business-helper
    `docs/dogmas/W_dashboard_working_plane.md`). Merging `main` into the release branch is allowed.
    Any other new commit fails: merge the fix into `staging` and cut again. The older route, head
    branch `staging`, still passes while repos move over.
